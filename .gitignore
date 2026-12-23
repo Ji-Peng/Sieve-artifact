@@ -1,0 +1,53 @@
+# C / CMake build artifacts
+*.d
+*.o
+*.obj
+*.a
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.out
+*.dSYM/
+*.dwo
+[Bb]uild/
+[Bb]uild-*/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+CTestTestfile.cmake
+Testing/
+install_manifest.txt
+compile_commands.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Temporary files
+*.tmp
+*.log
+*.bak
+*.swp
+
+# Generated reproduction outputs
+results/
+results.old-*/
+
+# Fetched external baselines and local Go toolchain
+baselines/beskar/
+baselines/mithril/
+baselines/go/
+baselines/.gomodcache/
+baselines/build-info.txt
+
+# Locally built OpenSSL 3.5 LTS
+third_party/openssl-3.5/

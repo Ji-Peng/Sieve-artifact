@@ -1,0 +1,85 @@
+{
+  "q_att_max_log2": 64,
+  "q_h_prime_max_log2": 128,
+  "parameter_sets": {
+    "ML-DSA-44": {
+      "lambda_sec": 128,
+      "D_max": 7,
+      "log2_eps_A_exact": "-135.44",
+      "eps_A_exp_bound": -135,
+      "alpha_lower_exact": "345.89",
+      "alpha_floor": 345,
+      "pz": 0.541471,
+      "log2_eps_ZK_prime_exact": "-133.80",
+      "eps_ZK_prime_exp_bound": -133,
+      "ratio_exp_bounds": [
+        -133,
+        -138,
+        -135
+      ],
+      "raw_log2_reprog": "-42.3",
+      "raw_log2_zk": "-69.8",
+      "raw_reprog_work_ratio_log2_lower": "170.3",
+      "log2_delta_sim_over_T": "-129.90",
+      "log2_delta_sim_q64_default_L": "-65.90",
+      "log2_q64_pool_cons_L": "-130.4",
+      "log2_eps_bad_cons_L": "-173.9",
+      "log2_mult_factor_minus1_q64_default_L": "-65.90"
+    },
+    "ML-DSA-65": {
+      "lambda_sec": 192,
+      "D_max": 11,
+      "log2_eps_A_exact": "-209.19",
+      "eps_A_exp_bound": -209,
+      "alpha_lower_exact": "1061.80",
+      "alpha_floor": 1061,
+      "pz": 0.618891,
+      "log2_eps_ZK_prime_exact": "-202.21",
+      "eps_ZK_prime_exp_bound": -202,
+      "ratio_exp_bounds": [
+        -202,
+        -496,
+        -209
+      ],
+      "raw_log2_reprog": "-400.3",
+      "raw_log2_zk": "-138.2",
+      "raw_reprog_work_ratio_log2_lower": "528.3",
+      "log2_delta_sim_over_T": "-129.65",
+      "log2_delta_sim_q64_default_L": "-65.65",
+      "log2_q64_pool_cons_L": "-128.3",
+      "log2_eps_bad_cons_L": "-253.6",
+      "log2_mult_factor_minus1_q64_default_L": "-65.65"
+    },
+    "ML-DSA-87": {
+      "lambda_sec": 256,
+      "D_max": 14,
+      "log2_eps_A_exact": "-265.83",
+      "eps_A_exp_bound": -265,
+      "alpha_lower_exact": "1514.52",
+      "alpha_floor": 1514,
+      "pz": 0.662382,
+      "log2_eps_ZK_prime_exact": "-289.88",
+      "eps_ZK_prime_exp_bound": -289,
+      "ratio_exp_bounds": [
+        -289,
+        -722,
+        -265
+      ],
+      "raw_log2_reprog": "-626.8",
+      "raw_log2_zk": "-225.8",
+      "raw_reprog_work_ratio_log2_lower": "754.8",
+      "log2_delta_sim_over_T": "-130.39",
+      "log2_delta_sim_q64_default_L": "-66.39",
+      "log2_q64_pool_cons_L": "-131.8",
+      "log2_eps_bad_cons_L": "-511.7",
+      "log2_mult_factor_minus1_q64_default_L": "-66.39"
+    }
+  },
+  "worst_case_simulation": {
+    "log2_delta_sim_over_T": "-129.6",
+    "log2_delta_sim_q64_default_L": "-65.6",
+    "log2_q64_pool_cons_L": "-128.3",
+    "log2_eps_bad_cons_L": "-173.9",
+    "log2_mult_factor_minus1_q64_default_L": "-65.65"
+  }
+}

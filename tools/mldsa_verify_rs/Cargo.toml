@@ -1,0 +1,7 @@
+[package]
+name = "sieve_mldsa_verify_rs"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+libcrux-ml-dsa = "0.0.11"

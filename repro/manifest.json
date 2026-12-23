@@ -1,0 +1,201 @@
+{
+  "artifact_name": "Sieve Threshold ML-DSA",
+  "elements": [
+    {
+      "label": "tab:preview",
+      "kind": "table",
+      "paper_number": 1,
+      "caption": "Threshold ML-DSA protocols with unmodified FIPS~204 verification on ML-DSA-44 / -65 / -87 at $(n, t) = (3, 1)$ unless noted.",
+      "generator": "gen_tab_preview",
+      "inputs": [
+        "cost_model.json",
+        "wan_paired_sign.csv",
+        "wan_final_sign.csv",
+        "wan_final_prep.csv",
+        "wan_nic_mithril.csv",
+        "wan_nic_beskar.csv",
+        "wan_nic_quorus2.csv",
+        "wan_nic_summary.csv"
+      ],
+      "colspec": "X[1.55,l] X[0.52,c] X[1.14,c] X[1.16,c] X[1.20,c] X[1.10,c] X[1.06,c] X[0.48,c] X[1.16,c]"
+    },
+    {
+      "label": "tab:pool",
+      "kind": "table",
+      "paper_number": 3,
+      "caption": "FIPS~204 parameters and provable pool sizes $L$.",
+      "generator": "gen_tab_pool",
+      "inputs": [
+        "pool_bound.json",
+        "locality_44.json",
+        "locality_65.json",
+        "locality_87.json"
+      ],
+      "colspec": "X[1.58,l] X[1.14,c] X[1.14,c] X[1.14,c]"
+    },
+    {
+      "label": "tab:proto-costs",
+      "kind": "table",
+      "paper_number": 4,
+      "caption": "Analytical per-attempt and expected per-signature ($K = 9 / 11 / 8$, including retries) protocol costs on ML-DSA-44 / -65 / -87.",
+      "generator": "gen_tab_proto_costs",
+      "inputs": [
+        "cost_model.json"
+      ],
+      "colspec": "X[1.58,l] X[0.48,c] X[1.14,c] X[1.30,c] X[1.20,c] X[1.24,c] X[1.26,c] X[1.30,c]"
+    },
+    {
+      "label": "tab:eval-online",
+      "kind": "table",
+      "paper_number": 5,
+      "caption": "Emulated-WAN online signing latency (median/mean/p95 ms; 95\\% CIs where $N \\le 100$), payload, and CPU.",
+      "generator": "gen_tab_eval_online",
+      "inputs": [
+        "wan_paired_sign.csv",
+        "beskar_ci.csv",
+        "wan_final_sign.csv",
+        "wan_nic_summary.csv",
+        "wan_nic_beskar.csv",
+        "wan_nic_quorus2.csv",
+        "wan_nic_mithril.csv"
+      ],
+      "colspec": "X[1.48,l] X[0.92,c] X[0.92,c] X[1.14,c] X[1.68,c] X[1.66,c] X[0.80,r] X[0.88,r]"
+    },
+    {
+      "label": "tab:eval-aws",
+      "kind": "table",
+      "paper_number": 6,
+      "caption": "Seven-region AWS latency vs.\\ emulation ($n \\in \\{3, 7\\}$).",
+      "generator": "gen_tab_eval_aws",
+      "inputs": [
+        "wan_aws_summary.csv",
+        "multihost_sign.csv"
+      ],
+      "colspec": "X[1.64,l] X[1.28,c] X[0.48,r] X[1.46,c] X[0.48,r]"
+    },
+    {
+      "label": "tab:eval-fault",
+      "kind": "table",
+      "paper_number": 7,
+      "caption": "Robust extension fault-injection latency (median/mean/p95 ms) and attempts/sig on ML-DSA-65 at $1$~Gbit/s.",
+      "generator": "gen_tab_eval_fault",
+      "inputs": [
+        "wan_fault_sign.csv"
+      ],
+      "colspec": "X[1.05,l] X[1.30,c] X[1.30,c] X[1.30,c] X[1.30,c] X[1.30,c] X[0.85,c]"
+    },
+    {
+      "label": "fig:wan-latency",
+      "kind": "figure",
+      "paper_number": 3,
+      "caption": "Emulated-WAN median latency vs.\\ $n$ at $1$~Gbit/s.",
+      "generator": "gen_fig_wan",
+      "inputs": [
+        "wan_paired_sign.csv",
+        "wan_final_sign.csv",
+        "wan_nic_beskar.csv",
+        "wan_nic_summary.csv"
+      ]
+    },
+    {
+      "label": "tab:eval-prep",
+      "kind": "table",
+      "paper_number": 8,
+      "caption": "Offline preprocessing costs at $1$~Gbit/s (-44 / -65 / -87).",
+      "generator": "gen_tab_eval_prep",
+      "inputs": [
+        "wan_final_prep.csv",
+        "cost_model.json"
+      ],
+      "colspec": "X[1.36,l] X[1.14,c] X[1.14,c] X[1.14,c]"
+    },
+    {
+      "label": "tab:eval-sustained",
+      "kind": "table",
+      "paper_number": 9,
+      "caption": "Sustained signing throughput at $1$~Gbit/s (open-loop Poisson, balanced / economy).",
+      "generator": "gen_tab_eval_sustained",
+      "inputs": [
+        "saturation.csv",
+        "points.csv"
+      ],
+      "colspec": "X[1.20,l] X[1.35,c] X[1.45,c] X[1.45,c] X[0.95,c]"
+    },
+    {
+      "label": "tab:kernels",
+      "kind": "table",
+      "paper_number": 10,
+      "caption": "Single-core kernel latency (ns) across x86-64 backends.",
+      "generator": "gen_tab_kernels",
+      "inputs": [
+        "kernels_x86.csv",
+        "kernels_x86_ref.csv"
+      ],
+      "colspec": "X[2.32,l] X[0.92,r] X[0.78,r] X[0.78,r]"
+    },
+    {
+      "label": "tab:pool-cert",
+      "kind": "table",
+      "paper_number": 11,
+      "caption": "Pool-bound constants ($\\log_2$ upper bounds, $c_{\\mathrm{cap}} = 12$).",
+      "generator": "gen_tab_pool_cert",
+      "inputs": [
+        "pool_bound.json"
+      ],
+      "colspec": "X[1.56,l] X[1.15,c] X[1.15,c] X[1.15,c]"
+    }
+  ],
+  "final_tables": [
+    {
+      "label": "tab:preview",
+      "inputs": [
+        "wan_paired_sign.csv",
+        "wan_final_sign.csv",
+        "wan_final_prep.csv"
+      ]
+    },
+    {
+      "label": "tab:eval-online",
+      "inputs": [
+        "wan_paired_sign.csv",
+        "beskar_ci.csv",
+        "wan_final_sign.csv",
+        "wan_nic_quorus2.csv",
+        "wan_nic_beskar.csv",
+        "wan_nic_mithril.csv"
+      ]
+    },
+    {
+      "label": "tab:eval-aws",
+      "inputs": [
+        "wan_aws_summary.csv",
+        "multihost_sign.csv"
+      ]
+    },
+    {
+      "label": "tab:eval-fault",
+      "inputs": [
+        "wan_fault_sign.csv"
+      ]
+    },
+    {
+      "label": "tab:eval-prep",
+      "inputs": [
+        "wan_final_prep.csv"
+      ]
+    },
+    {
+      "label": "tab:eval-sustained",
+      "inputs": [
+        "saturation.csv",
+        "points.csv"
+      ]
+    },
+    {
+      "label": "tab:kernels",
+      "inputs": [
+        "kernels_x86.csv"
+      ]
+    }
+  ]
+}

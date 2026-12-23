@@ -1,0 +1,906 @@
+diff --git a/src/network/cmd/main.go b/src/network/cmd/main.go
+index de5d90b..232a79b 100644
+--- a/src/network/cmd/main.go
++++ b/src/network/cmd/main.go
+@@ -10,6 +10,7 @@ import (
+ 	"context"
+ 	"flag"
+ 	"fmt"
++	"io"
+ 	"log"
+ 	"os"
+ 	"os/signal"
+@@ -41,9 +42,37 @@ func run() error {
+ 		repeats   = flag.Int("repeats", 1, "leader only: number of times to repeat the batch, to average its total time")
+ 		message   = flag.String("message", "hello, threshold ML-DSA", "leader only: the message every session signs")
+ 		timeout   = flag.Duration("timeout", 10*time.Minute, "overall process timeout")
++		delayMs   = flag.Int("delay-ms", 0, "user-space one-way receive delay in ms for protocol round messages")
++		evalCSV   = flag.String("eval-csv", "", "optional path to write per-batch evaluation CSV")
++		addrFile  = flag.String("addr-file", "", "optional path to write this host's first p2p multiaddr")
++		retry     = flag.Bool("retry", false, "leader only: retry batches until at least one signature accepts per repeat")
++		quiet     = flag.Bool("quiet", false, "suppress verbose progress logging")
++		wanMatrix = flag.String("wan-matrix", "", "emulated WAN: region round-trip-time matrix (party i in region (i-1) mod R, one-way delay = RTT/2)")
++		bwMbps    = flag.Float64("bandwidth", 0, "emulated bandwidth in Mbit/s (0: unlimited)")
++		bwModel   = flag.String("bw-model", "nic", "bandwidth model: nic (one interface per party) or link (per directed link)")
++		jitterMs  = flag.Float64("jitter", 0, "emulated per-frame delay jitter std. dev. in ms")
++		jitterFr  = flag.Float64("jitter-frac", 0, "emulated jitter std. dev. as a fraction of each link's one-way delay")
++		seed      = flag.Uint64("seed", 0x5EED, "seed of the per-link jitter generators")
+ 	)
+ 	flag.Parse()
+ 
++	network.LinkDelay = time.Duration(*delayMs) * time.Millisecond
++	network.WANMatrixPath = *wanMatrix
++	network.BandwidthMbps = *bwMbps
++	if *bwModel != "nic" && *bwModel != "link" {
++		return fmt.Errorf("-bw-model must be nic or link, got %q", *bwModel)
++	}
++	network.BWModel = *bwModel
++	network.JitterMs = *jitterMs
++	network.JitterFrac = *jitterFr
++	network.JitterSeed = *seed
++	network.EvalCSVPath = *evalCSV
++	network.EvalThreshold = *threshold
++	network.RetryUntilAccept = *retry
++	if *quiet {
++		log.SetOutput(io.Discard)
++	}
++
+ 	if *numShares < 2 {
+ 		return fmt.Errorf("-n must be >= 2, got %d", *numShares)
+ 	}
+@@ -63,6 +92,15 @@ func run() error {
+ 	if err != nil {
+ 		return fmt.Errorf("resolving this host's own dialable addresses: %w", err)
+ 	}
++	if *addrFile != "" && len(addrs) > 0 {
++		tmp := *addrFile + ".tmp"
++		if err := os.WriteFile(tmp, []byte(addrs[0].String()+"\n"), 0644); err != nil {
++			return fmt.Errorf("writing addr-file: %w", err)
++		}
++		if err := os.Rename(tmp, *addrFile); err != nil {
++			return fmt.Errorf("renaming addr-file: %w", err)
++		}
++	}
+ 
+ 	if *connect == "" {
+ 		if *threshold <= 0 {
+diff --git a/src/network/party.go b/src/network/party.go
+index c26b3c6..73492fb 100644
+--- a/src/network/party.go
++++ b/src/network/party.go
+@@ -26,8 +26,12 @@ package network
+ import (
+ 	"context"
+ 	"fmt"
++	"io"
+ 	"log"
++	"os"
+ 	"sync"
++	"sync/atomic"
++	"syscall"
+ 	"time"
+ 
+ 	"github.com/libp2p/go-libp2p/core/host"
+@@ -38,6 +42,34 @@ import (
+ 	tmprotocol "t-mldsa/src/protocol"
+ )
+ 
++// Eval configuration globals for user-space link delay emulation and CSV logging.
++var (
++	LinkDelay        time.Duration
++	EvalCSVPath      string
++	EvalThreshold    int
++	RetryUntilAccept bool
++)
++
++func processCPUNs() int64 {
++	var ru syscall.Rusage
++	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &ru); err != nil {
++		return 0
++	}
++	return (ru.Utime.Sec+ru.Stime.Sec)*1e9 + (ru.Utime.Usec+ru.Stime.Usec)*1e3
++}
++
++func envPayloadBytes(env Envelope) uint64 {
++	total := uint64(len(env.Payload))
++	for _, b := range env.Payloads {
++		total += uint64(len(b))
++	}
++	return total
++}
++
++func isRoundMsg(t MsgType) bool {
++	return t == MsgRound1 || t == MsgRound2 || t == MsgRound3
++}
++
+ // Party is one process's live state: its libp2p host, its own party index,
+ // the roster it has learned so far, and everything runSessions needs to
+ // run a batch of lock-step sessions with it.
+@@ -63,6 +95,19 @@ type Party struct {
+ 
+ 	ctx    context.Context
+ 	cancel context.CancelCauseFunc
++
++	linkDelay        time.Duration
++	links            []*wanLink
++	egress           *egressQueue
++	ingress          *ingressQueue
++	emuOn            bool
++	meanDelayMs      int
++	evalMu           sync.Mutex
++	evalFile         *os.File
++	evalHeaderDone   bool
++	batchPayloadSent atomic.Uint64
++	batchWireSent    atomic.Uint64
++	sendWG           sync.WaitGroup
+ }
+ 
+ func newParty(ctx context.Context, h host.Host, self, n int, isLeader bool) *Party {
+@@ -78,6 +123,21 @@ func newParty(ctx context.Context, h host.Host, self, n int, isLeader bool) *Par
+ 		doneCh:     make(chan struct{}),
+ 		ctx:        pctx,
+ 		cancel:     cancel,
++		linkDelay:  LinkDelay,
++	}
++	if links, meanMs, on, err := setupLinks(self, n, p.linkDelay); err != nil {
++		log.Fatalf("network: party %d: link emulation: %v", self, err)
++	} else {
++		p.links, p.meanDelayMs, p.emuOn = links, meanMs, on
++	}
++	if p.emuOn && BWModel == "nic" {
++		p.egress = &egressQueue{bps: BandwidthMbps * 1e6}
++		p.ingress = &ingressQueue{bps: BandwidthMbps * 1e6}
++	}
++	if EvalCSVPath != "" {
++		if f, err := os.Create(EvalCSVPath); err == nil {
++			p.evalFile = f
++		}
+ 	}
+ 	h.SetStreamHandler(StreamProtocolID, p.handleStream)
+ 	p.recordRoster(self, h.ID()) // a party always knows its own address
+@@ -85,6 +145,30 @@ func newParty(ctx context.Context, h host.Host, self, n int, isLeader bool) *Par
+ 	return p
+ }
+ 
++func (p *Party) recordEvalRow(t, k, sigIdx, batchIdx, accepted int, wallMs, cpuMs float64, payloadBytes, wireBytes uint64, rounds, verified int) {
++	if p.evalFile == nil {
++		return
++	}
++	p.evalMu.Lock()
++	defer p.evalMu.Unlock()
++	if !p.evalHeaderDone {
++		_, _ = fmt.Fprintln(p.evalFile, "param_set,n,t,k,delay_ms,party_id,sig_idx,batch_idx,accepted,wall_ms,cpu_ms,payload_bytes_sent,wire_bytes_sent,rounds,verified")
++		p.evalHeaderDone = true
++	}
++	_, _ = fmt.Fprintf(p.evalFile, "44,%d,%d,%d,%d,%d,%d,%d,%d,%.3f,%.3f,%d,%d,%d,%d\n",
++		p.N, t, k, p.meanDelayMs, p.Self, sigIdx, batchIdx, accepted,
++		wallMs, cpuMs, payloadBytes, wireBytes, rounds, verified)
++}
++
++func (p *Party) closeEval() {
++	p.evalMu.Lock()
++	defer p.evalMu.Unlock()
++	if p.evalFile != nil {
++		_ = p.evalFile.Close()
++		p.evalFile = nil
++	}
++}
++
+ // Context returns this party's run context - cancelled once the run
+ // aborts, with context.Cause naming the fault.
+ func (p *Party) Context() context.Context { return p.ctx }
+@@ -99,7 +183,7 @@ func (p *Party) Finished() <-chan struct{} { return p.doneCh }
+ // cancellation directly, everything else is handed to whichever call is
+ // currently waiting for it (collect, below).
+ func (p *Party) handleStream(s network.Stream) {
+-	env, err := readEnvelope(s)
++	env, tSend, wireLen, err := readEnvelope(s)
+ 	from := s.Conn().RemotePeer()
+ 	s.Close()
+ 	if err != nil {
+@@ -108,6 +192,23 @@ func (p *Party) handleStream(s network.Stream) {
+ 	}
+ 	log.Printf("network: party %d: received %s from party %d (%s)", p.Self, env.Type, env.From, from)
+ 
++	if p.emuOn && isRoundMsg(env.Type) && env.From >= 1 && env.From < len(p.links) && p.links[env.From] != nil {
++		ready := p.links[env.From].deliverAt(tSend, wireLen)
++		if p.ingress != nil {
++			if !p.ingress.wait(p.ingress.add(ready, env.From, wireLen), p.ctx.Done()) {
++				return
++			}
++		} else if wait := time.Duration(ready - monoNs()); wait > 0 {
++			timer := time.NewTimer(wait)
++			select {
++			case <-timer.C:
++			case <-p.ctx.Done():
++				timer.Stop()
++				return
++			}
++		}
++	}
++
+ 	switch env.Type {
+ 	case MsgHello:
+ 		p.recordRoster(env.From, from)
+@@ -206,16 +307,39 @@ func (p *Party) markDone() { p.doneOnce.Do(func() { close(p.doneCh) }) }
+ func (p *Party) broadcast(env Envelope) {
+ 	env.From = p.Self
+ 	p.mu.Lock()
++	// Egress order self + 1, self + 2, ... (mod N), as in the NIC model.
+ 	targets := make([]peer.ID, 0, len(p.roster))
+-	for idx, id := range p.roster {
+-		if idx != p.Self {
++	for k := 1; k < p.N; k++ {
++		if id, ok := p.roster[(p.Self-1+k)%p.N+1]; ok {
+ 			targets = append(targets, id)
+ 		}
+ 	}
+ 	p.mu.Unlock()
+ 	log.Printf("network: party %d: broadcasting %s to %d part(y/ies)", p.Self, env.Type, len(targets))
++	track := isRoundMsg(env.Type)
++	if track {
++		p.batchPayloadSent.Add(envPayloadBytes(env) * uint64(len(targets)))
++	}
++	packed, err := encodeEnvelope(env)
++	if err != nil {
++		return
++	}
++	t0 := monoNs()
+ 	for _, id := range targets {
+-		go func(id peer.ID) { _ = sendEnvelope(p.ctx, p.Host, id, env) }(id)
++		stamp := t0
++		if track {
++			p.sendWG.Add(1)
++			stamp = p.egress.depart(t0, len(packed))
++		}
++		go func(id peer.ID, stamp int64) {
++			if track {
++				defer p.sendWG.Done()
++			}
++			nw, err := sendPacked(p.ctx, p.Host, id, packed, stamp)
++			if err == nil && track {
++				p.batchWireSent.Add(uint64(nw))
++			}
++		}(id, stamp)
+ 	}
+ }
+ 
+@@ -227,7 +351,20 @@ func (p *Party) sendTo(idx int, env Envelope) error {
+ 	}
+ 	env.From = p.Self
+ 	log.Printf("network: party %d: sending %s to party %d", p.Self, env.Type, idx)
+-	return sendEnvelope(p.ctx, p.Host, id, env)
++	packed, err := encodeEnvelope(env)
++	if err != nil {
++		return err
++	}
++	stamp := monoNs()
++	if isRoundMsg(env.Type) {
++		stamp = p.egress.depart(stamp, len(packed))
++	}
++	nw, err := sendPacked(p.ctx, p.Host, id, packed, stamp)
++	if err == nil && isRoundMsg(env.Type) {
++		p.batchPayloadSent.Add(envPayloadBytes(env))
++		p.batchWireSent.Add(uint64(nw))
++	}
++	return err
+ }
+ 
+ // collect blocks until one Envelope of msgType has arrived from every
+@@ -313,10 +450,17 @@ func merge(myIdx int, mine [][]byte, others map[int][][]byte, n int) [][][]byte
+ // the package doc comment. Returns nil results for a non-leader party - it
+ // has nothing to report, since only the leader ever calls Finalize.
+ func (p *Party) runSessions(key tmprotocol.KeyState, preSign []tmprotocol.PreprocessingState, msg []byte) ([]SessionResult, error) {
++	return p.runSessionsEval(nil, key, preSign, msg, 0, 0)
++}
++
++func (p *Party) runSessionsEval(pk *mldsa44.PublicKey, key tmprotocol.KeyState, preSign []tmprotocol.PreprocessingState, msg []byte, sigIdx, batchIdx int) ([]SessionResult, error) {
+ 	numSessions := len(preSign)
+ 	n := key.NumShares()
+ 	myIdx := key.PartyID() - 1
+ 	others := otherIndices(p.Self, n)
++	p.batchPayloadSent.Store(0)
++	p.batchWireSent.Store(0)
++	cpuStart := processCPUNs()
+ 	started := time.Now()
+ 
+ 	log.Printf("network: party %d: round1: computing %d session(s)", p.Self, numSessions)
+@@ -368,6 +512,11 @@ func (p *Party) runSessions(key tmprotocol.KeyState, preSign []tmprotocol.Prepro
+ 		if err := p.sendTo(1, Envelope{Type: MsgRound3, Payloads: r3Payloads}); err != nil {
+ 			return nil, fmt.Errorf("network: sending Round3 to leader: %w", err)
+ 		}
++		wallMs := float64(time.Since(started).Nanoseconds()) / 1e6
++		cpuMs := float64(processCPUNs()-cpuStart) / 1e6
++		p.sendWG.Wait()
++		p.recordEvalRow(key.Threshold(), numSessions, sigIdx, batchIdx, 0, wallMs, cpuMs,
++			p.batchPayloadSent.Load(), p.batchWireSent.Load(), 3, 1)
+ 		log.Printf("network: party %d: round3 sent to leader, this repeat's work is done", p.Self)
+ 		return nil, nil
+ 	}
+@@ -380,6 +529,7 @@ func (p *Party) runSessions(key tmprotocol.KeyState, preSign []tmprotocol.Prepro
+ 
+ 	log.Printf("network: leader: finalizing %d session(s)", numSessions)
+ 	results := make([]SessionResult, numSessions)
++	accepted := 0
+ 	for i := range preSign {
+ 		err, sig := tmprotocol.FinalizeEncoded(key, r3States[i], r3All[i])
+ 		finished := time.Now()
+@@ -389,8 +539,26 @@ func (p *Party) runSessions(key tmprotocol.KeyState, preSign []tmprotocol.Prepro
+ 		} else {
+ 			results[i].Accepted = true
+ 			results[i].Sig = sig
++			accepted++
++		}
++	}
++	wallMs := float64(time.Since(started).Nanoseconds()) / 1e6
++	cpuMs := float64(processCPUNs()-cpuStart) / 1e6
++	p.sendWG.Wait()
++	verified := 0
++	if accepted > 0 && pk != nil {
++		verified = 1
++		for _, r := range results {
++			if r.Accepted {
++				if !mldsa44.Verify(pk, func(w io.Writer) { _, _ = w.Write(msg) }, r.Sig) {
++					verified = 0
++					break
++				}
++			}
+ 		}
+ 	}
++	p.recordEvalRow(key.Threshold(), numSessions, sigIdx, batchIdx, accepted, wallMs, cpuMs,
++		p.batchPayloadSent.Load(), p.batchWireSent.Load(), 3, verified)
+ 	return results, nil
+ }
+ 
+@@ -421,6 +589,8 @@ func RunLeader(ctx context.Context, h host.Host, numShares, threshold, numSessio
+ 	}
+ 
+ 	p := newParty(ctx, h, 1, numShares, true)
++	defer p.closeEval()
++	EvalThreshold = threshold
+ 	log.Printf("network: leader: waiting for all %d parties to join", numShares)
+ 	if err := p.waitFullRoster(); err != nil {
+ 		return nil, RunSummary{}, fmt.Errorf("network: waiting for every party to join: %w", err)
+@@ -435,46 +605,53 @@ func RunLeader(ctx context.Context, h host.Host, numShares, threshold, numSessio
+ 
+ 	var batches []BatchSummary
+ 	for r := 0; r < repeats; r++ {
+-		log.Printf("network: leader: repeat %d/%d: dealing preprocessing for %d session(s)", r+1, repeats, numSessions)
+-		preSign := make([][]tmprotocol.PreprocessingState, numShares)
+-		for s := 0; s < numSessions; s++ {
+-			perParty, _, _, err := tmprotocol.DealPreSig(threshold, numShares, pk)
+-			if err != nil {
+-				return pk, newRunSummary(batches), fmt.Errorf("network: DealPreSig: %w", err)
++		for batchIdx := 0; ; batchIdx++ {
++			log.Printf("network: leader: repeat %d/%d (batch %d): dealing preprocessing for %d session(s)", r+1, repeats, batchIdx, numSessions)
++			preSign := make([][]tmprotocol.PreprocessingState, numShares)
++			for s := 0; s < numSessions; s++ {
++				perParty, _, _, err := tmprotocol.DealPreSig(threshold, numShares, pk)
++				if err != nil {
++					return pk, newRunSummary(batches), fmt.Errorf("network: DealPreSig: %w", err)
++				}
++				for i, ps := range perParty {
++					preSign[i] = append(preSign[i], ps)
++				}
++			}
++
++			for i := 2; i <= numShares; i++ {
++				bundle := PreprocessingBundle{Key: keys[i-1], Sessions: preSign[i-1]}
++				payload, err := encodeBundle(bundle)
++				if err != nil {
++					return pk, newRunSummary(batches), fmt.Errorf("network: encoding bundle for party %d: %w", i, err)
++				}
++				if err := p.sendTo(i, Envelope{Type: MsgPreprocessing, Payload: payload}); err != nil {
++					return pk, newRunSummary(batches), fmt.Errorf("network: distributing preprocessing to party %d: %w", i, err)
++				}
+ 			}
+-			for i, ps := range perParty {
+-				preSign[i] = append(preSign[i], ps)
++			log.Printf("network: leader: repeat %d/%d: preprocessing sent, waiting for acks", r+1, repeats)
++			if _, err := p.collect(MsgAck, otherIndices(1, numShares)); err != nil {
++				return pk, newRunSummary(batches), fmt.Errorf("network: waiting for preprocessing acks: %w", err)
+ 			}
+-		}
+ 
+-		for i := 2; i <= numShares; i++ {
+-			bundle := PreprocessingBundle{Key: keys[i-1], Sessions: preSign[i-1]}
+-			payload, err := encodeBundle(bundle)
++			log.Printf("network: leader: repeat %d/%d: all acked, starting sessions", r+1, repeats)
++			p.broadcast(Envelope{Type: MsgStart, Payload: msg, SigIdx: r, BatchIdx: batchIdx})
++			results, err := p.runSessionsEval(pk, keys[0], preSign[0], msg, r, batchIdx)
+ 			if err != nil {
+-				return pk, newRunSummary(batches), fmt.Errorf("network: encoding bundle for party %d: %w", i, err)
++				return pk, newRunSummary(batches), err
+ 			}
+-			if err := p.sendTo(i, Envelope{Type: MsgPreprocessing, Payload: payload}); err != nil {
+-				return pk, newRunSummary(batches), fmt.Errorf("network: distributing preprocessing to party %d: %w", i, err)
++			batch := Summarize(results)
++			log.Printf("network: leader: repeat %d/%d (batch %d): done - %d accepted, %d rejected, took %v", r+1, repeats, batchIdx, batch.Accepted, batch.Rejected, batch.Total)
++			batches = append(batches, batch)
++			if !RetryUntilAccept || batch.Accepted > 0 {
++				break
+ 			}
+ 		}
+-		log.Printf("network: leader: repeat %d/%d: preprocessing sent, waiting for acks", r+1, repeats)
+-		if _, err := p.collect(MsgAck, otherIndices(1, numShares)); err != nil {
+-			return pk, newRunSummary(batches), fmt.Errorf("network: waiting for preprocessing acks: %w", err)
+-		}
+-
+-		log.Printf("network: leader: repeat %d/%d: all acked, starting sessions", r+1, repeats)
+-		p.broadcast(Envelope{Type: MsgStart, Payload: msg})
+-		results, err := p.runSessions(keys[0], preSign[0], msg)
+-		if err != nil {
+-			return pk, newRunSummary(batches), err
+-		}
+-		batch := Summarize(results)
+-		log.Printf("network: leader: repeat %d/%d: done - %d accepted, %d rejected, took %v", r+1, repeats, batch.Accepted, batch.Rejected, batch.Total)
+-		batches = append(batches, batch)
+ 	}
+ 
+ 	log.Printf("network: leader: all %d repeat(s) done, telling every party", repeats)
+-	p.broadcast(Envelope{Type: MsgDone})
++	for i := 2; i <= numShares; i++ {
++		_ = p.sendTo(i, Envelope{Type: MsgDone})
++	}
+ 	return pk, newRunSummary(batches), nil
+ }
+ 
+@@ -562,12 +739,14 @@ func (p *Party) react() {
+ 				_ = p.sendTo(1, Envelope{Type: MsgAck})
+ 			case MsgStart:
+ 				log.Printf("network: party %d: starting sessions for this repeat", p.Self)
+-				if _, err := p.runSessions(key, preSign, env.Payload); err != nil {
++				if _, err := p.runSessionsEval(nil, key, preSign, env.Payload, env.SigIdx, env.BatchIdx); err != nil {
+ 					log.Printf("network: party %d: run aborted: %v", p.Self, err)
++					p.closeEval()
+ 					return
+ 				}
+ 			case MsgDone:
+ 				log.Printf("network: party %d: leader reported the run done", p.Self)
++				p.closeEval()
+ 				p.markDone()
+ 				return
+ 			default:
+diff --git a/src/network/wan.go b/src/network/wan.go
+new file mode 100644
+index 0000000..205a8a9
+--- /dev/null
++++ b/src/network/wan.go
+@@ -0,0 +1,348 @@
++package network
++
++// User-space emulation of wide-area links for benchmarking, applied to
++// protocol round messages only.
++//
++// Each directed link j -> i has a one-way delay d and a jitter standard
++// deviation s; J ~ N(0, s^2) comes from a per-link PRNG seeded by the run
++// seed and the link end points. Party i sits in region (i - 1) mod R of a
++// round-trip-time matrix and each link gets half the round-trip time of
++// its two regions. All parties run on one host and share CLOCK_MONOTONIC.
++//
++// Bandwidth model "nic" (default): see the interface model below.
++// Bandwidth model "link": every directed link has its own bandwidth R; a
++// frame of B wire bytes sent at t_send is delivered at
++//
++//	start      = max(t_send, busy_until)
++//	busy_until = start + B * 8 / R
++//	ready      = max(busy_until + max(0, d + J), last_ready)
++
++import (
++	"bufio"
++	"fmt"
++	"math"
++	"os"
++	"strconv"
++	"strings"
++	"sync"
++	"time"
++
++	"golang.org/x/sys/unix"
++)
++
++// WAN emulation configuration, set from command-line flags before the
++// party starts.
++var (
++	WANMatrixPath string
++	BandwidthMbps float64
++	JitterMs      float64
++	JitterFrac    float64
++	JitterSeed    uint64 = 0x5EED
++	BWModel              = "nic"
++)
++
++type wanLink struct {
++	mu         sync.Mutex
++	delayNs    int64
++	bwBps      float64
++	jitterNs   float64
++	busyUntil  int64
++	lastReady  int64
++	rngState   uint64
++	configured bool
++}
++
++func monoNs() int64 {
++	var ts unix.Timespec
++	if err := unix.ClockGettime(unix.CLOCK_MONOTONIC, &ts); err != nil {
++		return time.Now().UnixNano()
++	}
++	return ts.Nano()
++}
++
++func splitmix64(s *uint64) uint64 {
++	*s += 0x9E3779B97F4A7C15
++	z := *s
++	z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9
++	z = (z ^ (z >> 27)) * 0x94D049BB133111EB
++	return z ^ (z >> 31)
++}
++
++func rngOpen01(s *uint64) float64 {
++	return (float64(splitmix64(s)>>11) + 0.5) * (1.0 / 9007199254740992.0)
++}
++
++// loadRTTMatrix parses "region,<names>" followed by one row per region
++// ("<name>,<rtt_1>,...,<rtt_R>" in ms); '#' starts a comment.
++func loadRTTMatrix(path string) ([][]float64, error) {
++	f, err := os.Open(path)
++	if err != nil {
++		return nil, err
++	}
++	defer f.Close()
++	var names []string
++	var rows [][]float64
++	sc := bufio.NewScanner(f)
++	for sc.Scan() {
++		line := sc.Text()
++		if i := strings.IndexByte(line, '#'); i >= 0 {
++			line = line[:i]
++		}
++		line = strings.TrimSpace(line)
++		if line == "" {
++			continue
++		}
++		fields := strings.Split(line, ",")
++		for i := range fields {
++			fields[i] = strings.TrimSpace(fields[i])
++		}
++		if names == nil {
++			if fields[0] != "region" || len(fields) < 2 {
++				return nil, fmt.Errorf("rtt matrix: bad header")
++			}
++			names = fields[1:]
++			continue
++		}
++		if len(rows) >= len(names) || len(fields) != len(names)+1 || fields[0] != names[len(rows)] {
++			return nil, fmt.Errorf("rtt matrix: bad row %q", line)
++		}
++		row := make([]float64, len(names))
++		for j := range names {
++			v, err := strconv.ParseFloat(fields[j+1], 64)
++			if err != nil || v < 0 {
++				return nil, fmt.Errorf("rtt matrix: bad value %q", fields[j+1])
++			}
++			row[j] = v
++		}
++		rows = append(rows, row)
++	}
++	if err := sc.Err(); err != nil {
++		return nil, err
++	}
++	if names == nil || len(rows) != len(names) {
++		return nil, fmt.Errorf("rtt matrix: incomplete")
++	}
++	for i := range rows {
++		for j := 0; j < i; j++ {
++			if math.Abs(rows[i][j]-rows[j][i]) > 1e-9 {
++				return nil, fmt.Errorf("rtt matrix: not symmetric")
++			}
++		}
++	}
++	return rows, nil
++}
++
++// setupLinks configures the incoming links of party self (1-based) out of
++// n parties. uniform is the delay used without a matrix. Returns the mean
++// incoming one-way delay in ms (for logging) and whether emulation is on.
++func setupLinks(self, n int, uniform time.Duration) ([]*wanLink, int, bool, error) {
++	links := make([]*wanLink, n+1)
++	var rtt [][]float64
++	if WANMatrixPath != "" {
++		m, err := loadRTTMatrix(WANMatrixPath)
++		if err != nil {
++			return nil, 0, false, err
++		}
++		rtt = m
++	}
++	on := rtt != nil || uniform > 0 || BandwidthMbps > 0 || JitterMs > 0 || JitterFrac > 0
++	var sum int64
++	for j := 1; j <= n; j++ {
++		if j == self {
++			continue
++		}
++		l := &wanLink{configured: on}
++		if rtt != nil {
++			r := len(rtt)
++			l.delayNs = int64(math.Round(rtt[(j-1)%r][(self-1)%r] * 5e5))
++		} else {
++			l.delayNs = uniform.Nanoseconds()
++		}
++		if BWModel == "link" {
++			l.bwBps = BandwidthMbps * 1e6
++		}
++		l.jitterNs = JitterMs*1e6 + JitterFrac*float64(l.delayNs)
++		mix := JitterSeed ^ (uint64(j)<<8|uint64(self))*0xD1B54A32D192ED03
++		l.rngState = splitmix64(&mix)
++		links[j] = l
++		sum += l.delayNs
++	}
++	meanMs := 0
++	if n > 1 {
++		meanMs = int((sum/int64(n-1) + 500000) / 1000000)
++	}
++	return links, meanMs, on, nil
++}
++
++// deliverAt returns the CLOCK_MONOTONIC time at which a frame of wireBytes
++// sent at tSend becomes visible to the receiver.
++func (l *wanLink) deliverAt(tSend int64, wireBytes int) int64 {
++	l.mu.Lock()
++	defer l.mu.Unlock()
++	start := tSend
++	if l.busyUntil > start {
++		start = l.busyUntil
++	}
++	done := start
++	if l.bwBps > 0 {
++		done += int64(math.Ceil(float64(wireBytes) * 8e9 / l.bwBps))
++	}
++	l.busyUntil = done
++	prop := l.delayNs
++	if l.jitterNs > 0 {
++		u1 := rngOpen01(&l.rngState)
++		u2 := rngOpen01(&l.rngState)
++		z := math.Sqrt(-2*math.Log(u1)) * math.Cos(2*math.Pi*u2)
++		d := float64(l.delayNs) + z*l.jitterNs
++		if d <= 0 {
++			prop = 0
++		} else {
++			prop = int64(math.Round(d))
++		}
++	}
++	ready := done + prop
++	if ready < l.lastReady {
++		ready = l.lastReady
++	}
++	l.lastReady = ready
++	return ready
++}
++
++// Per-party network interface (NIC) model, the default bandwidth model.
++// Every party has one interface of rate R: the frames it sends share one
++// egress queue and the frames it receives share one ingress queue, while
++// links between interfaces only add their one-way delay and jitter. A
++// frame of B wire bytes handed to the interface at t_send is delivered at
++//
++//	depart = max(t_send, egress_busy) + B * 8 / R      (egress_busy = depart)
++//	arrive = max(depart + max(0, d + J), last_arrive_on_link)
++//	ready  = max(arrive, ingress_busy + B * 8 / R)      (ingress_busy = ready)
++//
++// with frames served at the receiver in order of arrive (ties: lower
++// sender id, then reception order). The sender computes depart and sends
++// it as the frame's stamp. Within one broadcast the frames enter the
++// egress queue in the order self + 1, self + 2, ... (mod n). With the
++// per-link model ("link") every directed link has its own rate-R
++// serialiser instead.
++
++func serNs(wireBytes int, bps float64) int64 {
++	if bps <= 0 {
++		return 0
++	}
++	return int64(math.Ceil(float64(wireBytes) * 8e9 / bps))
++}
++
++type egressQueue struct {
++	mu   sync.Mutex
++	bps  float64
++	busy int64
++}
++
++// depart returns the time the last bit of a frame handed over at t leaves
++// the interface.
++func (q *egressQueue) depart(t int64, wireBytes int) int64 {
++	if q == nil || q.bps <= 0 {
++		return t
++	}
++	q.mu.Lock()
++	defer q.mu.Unlock()
++	if q.busy > t {
++		t = q.busy
++	}
++	q.busy = t + serNs(wireBytes, q.bps)
++	return q.busy
++}
++
++type ingressFrame struct {
++	arrive    int64
++	from      int
++	seq       uint64
++	wireBytes int
++	ready     int64
++	committed bool
++}
++
++type ingressQueue struct {
++	mu         sync.Mutex
++	bps        float64
++	busy       int64
++	lastArrive int64
++	seq        uint64
++	late       uint64
++	pend       []*ingressFrame
++}
++
++func (g *ingressQueue) add(arrive int64, from, wireBytes int) *ingressFrame {
++	g.mu.Lock()
++	defer g.mu.Unlock()
++	f := &ingressFrame{arrive: arrive, from: from, seq: g.seq, wireBytes: wireBytes, ready: arrive}
++	g.seq++
++	if arrive < g.lastArrive {
++		g.late++
++	}
++	pos := len(g.pend)
++	g.pend = append(g.pend, nil)
++	for pos > 0 {
++		h := g.pend[pos-1]
++		if h.arrive < f.arrive || (h.arrive == f.arrive && (h.from < f.from || (h.from == f.from && h.seq < f.seq))) {
++			break
++		}
++		g.pend[pos] = h
++		pos--
++	}
++	g.pend[pos] = f
++	return f
++}
++
++// advance serves the queue up to now: pending frames get provisional
++// delivery times and the head frames due by now are committed.
++func (g *ingressQueue) advance(now int64) {
++	busy := g.busy
++	n := 0
++	committing := true
++	for _, f := range g.pend {
++		done := busy + serNs(f.wireBytes, g.bps)
++		if f.arrive > done {
++			done = f.arrive
++		}
++		busy = done
++		f.ready = done
++		if committing && done <= now {
++			f.committed = true
++			g.busy = done
++			g.lastArrive = f.arrive
++			n++
++		} else {
++			committing = false
++		}
++	}
++	if n > 0 {
++		g.pend = append(g.pend[:0], g.pend[n:]...)
++	}
++}
++
++// wait blocks until frame f has been received by the interface; it
++// returns false if done is closed first.
++func (g *ingressQueue) wait(f *ingressFrame, done <-chan struct{}) bool {
++	for {
++		g.mu.Lock()
++		now := monoNs()
++		g.advance(now)
++		if f.committed {
++			g.mu.Unlock()
++			return true
++		}
++		w := time.Duration(f.ready - now)
++		g.mu.Unlock()
++		if w < 50*time.Microsecond {
++			w = 50 * time.Microsecond
++		}
++		timer := time.NewTimer(w)
++		select {
++		case <-timer.C:
++		case <-done:
++			timer.Stop()
++			return false
++		}
++	}
++}
+diff --git a/src/network/wire.go b/src/network/wire.go
+index 82f71f1..bd0c7b1 100644
+--- a/src/network/wire.go
++++ b/src/network/wire.go
+@@ -19,8 +19,10 @@ import (
+ 	"bytes"
+ 	"context"
+ 	"crypto/rand"
++	"encoding/binary"
+ 	"encoding/gob"
+ 	"fmt"
++	"io"
+ 
+ 	"github.com/libp2p/go-libp2p"
+ 	"github.com/libp2p/go-libp2p/core/crypto"
+@@ -86,6 +88,8 @@ type Envelope struct {
+ 	Payload  []byte
+ 	Payloads [][]byte
+ 	Reason   string // set only on MsgAbort
++	SigIdx   int    // optional signature index for eval logging
++	BatchIdx int    // optional retry batch index for eval logging
+ }
+ 
+ // encodeEnvelope gob-encodes env into a self-contained byte slice.
+@@ -165,30 +169,53 @@ func NewHost(listenAddrs ...string) (host.Host, error) {
+ // which matters both for the timing this package measures and for keeping
+ // abort latency low.
+ func sendEnvelope(ctx context.Context, h host.Host, peerID peer.ID, env Envelope) error {
+-	s, err := h.NewStream(ctx, peerID, StreamProtocolID)
++	_, err := sendEnvelopeMeasured(ctx, h, peerID, env)
++	return err
++}
++
++func sendEnvelopeMeasured(ctx context.Context, h host.Host, peerID peer.ID, env Envelope) (int, error) {
++	packed, err := encodeEnvelope(env)
+ 	if err != nil {
+-		return fmt.Errorf("network: opening stream to %s: %w", peerID, err)
++		return 0, err
+ 	}
+-	defer s.Close()
++	return sendPacked(ctx, h, peerID, packed, monoNs())
++}
+ 
+-	packed, err := encodeEnvelope(env)
++// sendPacked writes one encoded envelope with the emulation stamp (the
++// send time, or with the NIC model the egress departure time).
++func sendPacked(ctx context.Context, h host.Host, peerID peer.ID, packed []byte, stamp int64) (int, error) {
++	s, err := h.NewStream(ctx, peerID, StreamProtocolID)
+ 	if err != nil {
+-		return err
++		return 0, fmt.Errorf("network: opening stream to %s: %w", peerID, err)
+ 	}
+-	if _, err := s.Write(packed); err != nil {
+-		return fmt.Errorf("network: writing envelope to %s: %w", peerID, err)
++	defer s.Close()
++
++	// Emulation prefix: the stamp and the envelope length. It is not
++	// counted in the reported wire bytes.
++	frame := make([]byte, emuPrefixLen+len(packed))
++	binary.LittleEndian.PutUint64(frame[0:8], uint64(stamp))
++	binary.LittleEndian.PutUint32(frame[8:12], uint32(len(packed)))
++	copy(frame[emuPrefixLen:], packed)
++	if _, err := s.Write(frame); err != nil {
++		return 0, fmt.Errorf("network: writing envelope to %s: %w", peerID, err)
+ 	}
+-	return nil
++	return len(packed), nil
+ }
+ 
++const emuPrefixLen = 12
++
+ // readEnvelope reads one Envelope off s. Decodes straight from the stream
+ // (rather than buffering via io.ReadAll first) so it doesn't depend on the
+ // sender closing its write side - gob.Decoder already knows exactly how
+ // many bytes one Encode call wrote.
+-func readEnvelope(s network.Stream) (Envelope, error) {
++func readEnvelope(s network.Stream) (Envelope, int64, int, error) {
+ 	var env Envelope
++	var pre [emuPrefixLen]byte
++	if _, err := io.ReadFull(s, pre[:]); err != nil {
++		return Envelope{}, 0, 0, fmt.Errorf("network: reading envelope prefix: %w", err)
++	}
+ 	if err := gob.NewDecoder(s).Decode(&env); err != nil {
+-		return Envelope{}, fmt.Errorf("network: reading envelope: %w", err)
++		return Envelope{}, 0, 0, fmt.Errorf("network: reading envelope: %w", err)
+ 	}
+-	return env, nil
++	return env, int64(binary.LittleEndian.Uint64(pre[0:8])), int(binary.LittleEndian.Uint32(pre[8:12])), nil
+ }

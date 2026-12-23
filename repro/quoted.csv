@@ -1,0 +1,12 @@
+table_label,row_key,scheme,col1,col2,col3,col4,col5,col6,col7,col8,source,location
+tab:preview,mithril,Mithril,$2\!+\!1$,19 / 56 / 57,--,--,0,0,No,0.14 / 0.14 / 0.14,Celi et al. (ePrint 2026/013); (3,2) WAN,Table 1 / Section 8
+tab:preview,triptych,Triptych ($n=64$),4,490 / 722 / 892,--,--,141 / 197 / 248,--,No,--,Li et al. (ePrint 2026/3084; quoted),relative-cost table
+tab:preview,quorus,Quorus,16,75.0 / -- / --,--,--,9.5 / 10.1 / 13.3,94 / 122 / 117,No,--,Bienstock et al. (USENIX Security 2026); online KB from Beskar,Table 1 / Table 8
+tab:preview,beskar_full,Beskar Full,3,6.0 / 8.1 / 10.7,86 / 288 / 242,0.86 / 3.48 / 2.13,9.7 / 10.8 / 11.4,96 / 131 / 100,No,0.31 / -- / --,Kolby et al. (ePrint 2026/3023),Tables 4a and 8
+tab:preview,beskar_jit,Beskar JIT,$3\!+\!3$,6.0 / 8.1 / 10.7,15 / 21 / 27,0.15 / 0.26 / 0.24,9.7 / 10.8 / 11.4,96 / 131 / 100,No,--,Kolby et al. (ePrint 2026/3023),Tables 4a and 8
+tab:preview,quorus2,Quorus 2.0,4,23.6 / 32.5 / 44.3,1013 / 1392 / 1898,10.0 / 16.9 / 16.7,3.9 / 5.5 / 7.5,39 / 66 / 66,Yes,0.46 / 0.46 / 0.46,Bienstock et al. (ePrint 2026/3044),Tables 1 and 8--10
+tab:eval-prep,quorus2_3,Quorus 2.0 (3),3.92 / 5.48 / 7.45,38.9 / 66.4 / 65.6,--,,,,,,Bienstock et al. (ePrint 2026/3044),Table 1 and Section 7.2
+tab:eval-prep,quorus2_15,Quorus 2.0 (15),7.09 / 9.86 / 13.4,70.3 / 119 / 118,--,,,,,,Bienstock et al. (ePrint 2026/3044),Table 6 and Section 7.2
+tab:eval-prep,quorus2_127,Quorus 2.0 (127),10.5 / 14.0 / 19.0,104 / 170 / 167,--,,,,,,Bienstock et al. (ePrint 2026/3044),Formula
+tab:eval-prep,beskar_3,Beskar (3),9.7 / 10.8 / 11.4,96.2 / 131 / 100,--,,,,,,Kolby et al. (ePrint 2026/3023),Table 8
+tab:eval-prep,beskar_15,Beskar (15),57.0 / 69.1 / 81.8,565 / 837 / 721,--,,,,,,Kolby et al. (ePrint 2026/3023),Table 8

@@ -1,0 +1,88 @@
+% SPDX-License-Identifier: Apache-2.0
+\documentclass[10pt]{article}
+
+\ifdefined\pdfsuppressptexinfo
+  \pdfsuppressptexinfo=15
+\fi
+
+\usepackage[a4paper,margin=1.6cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{tabularray}
+\UseTblrLibrary{booktabs,varwidth}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  urlcolor=blue!60!black,
+  pdfauthor={},
+  pdftitle={Sieve Artifact Reproduction Report},
+  pdfcreator={},
+  pdfproducer={}
+]{hyperref}
+
+\newcommand{\Scheme}{\textsf{Sieve}}
+\newcommand{\Fq}{\mathbb{F}_q}
+\newcommand{\Zq}{\mathbb{Z}_q}
+\newcommand{\Rq}{\mathcal{R}_q}
+\newcommand{\sh}[1]{[\![#1]\!]}
+\newcommand{\quotedcell}[1]{\textcolor{black!55}{#1}}
+
+\input{tex/numbers.tex}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries \Scheme{} Artifact Reproduction Report}\\[6pt]
+  {\normalsize Standalone regeneration of tables, figures, and tolerance checks}
+\end{center}
+
+\vspace{4pt}
+\input{tex/meta.tex}
+\vspace{6pt}
+\input{tex/check_summary.tex}
+
+\section{Core Tables and Figures}
+
+\setcounter{table}{0}
+\input{tex/tab_preview.tex}
+
+\setcounter{table}{2}
+\input{tex/tab_pool.tex}
+
+\setcounter{table}{3}
+\input{tex/tab_proto_costs.tex}
+
+\clearpage
+\setcounter{table}{4}
+\input{tex/tab_eval_online.tex}
+
+\setcounter{table}{5}
+\input{tex/tab_eval_aws.tex}
+
+\setcounter{table}{6}
+\input{tex/tab_eval_fault.tex}
+
+\setcounter{figure}{2}
+\input{tex/fig_wan.tex}
+
+\clearpage
+\setcounter{table}{7}
+\input{tex/tab_eval_prep.tex}
+
+\input{tex/tab_eval_sustained.tex}
+
+\input{tex/tab_kernels.tex}
+
+\input{tex/tab_pool_cert.tex}
+
+\clearpage
+\section{Numbers Quoted in Text}
+\input{tex/numbers_table.tex}
+
+\clearpage
+\section{Tolerance Verification Report}
+\input{tex/check.tex}
+
+\end{document}

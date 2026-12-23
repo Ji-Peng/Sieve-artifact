@@ -1,0 +1,4 @@
+param_set,n,t,kb,delay_ms,phase,repeats,latency_median_ms,latency_mean_ms,latency_p90_ms,bytes_per_party,bytes_per_peer,wire_bytes_per_party,cpu_ms_per_party,rounds,verified,peak_rss_kb,profile,r1_header,req_latency_median_ms,req_latency_mean_ms,req_latency_p95_ms,req_latency_p99_ms,attempts_per_sig,waves_per_sig,presigs_consumed
+ML-DSA-65,3,1,11,0,sign,10,6.307,8.193,12.571,928928.0,464464.0,929136.0,7.812,5.20,1,69684,-,-,0.000,0.000,0.000,0.000,0.000,0.000,0
+ML-DSA-65,7,3,11,0,sign,10,8.602,8.635,8.661,2143680.0,357280.0,2144160.0,8.414,4.00,1,102444,-,-,0.000,0.000,0.000,0.000,0.000,0.000,0
+ML-DSA-65,15,7,11,0,sign,10,14.485,14.576,14.647,5001920.0,357280.0,5003040.0,13.880,4.00,1,163860,-,-,0.000,0.000,0.000,0.000,0.000,0.000,0

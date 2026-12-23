@@ -1,0 +1,3 @@
+param_set,n,t,bandwidth_mbps,N,chunks,chunk_sizes,boot_resamples,rng_seed,lat_median_ms,lat_median_ci95_strat,lat_mean_ms,lat_mean_ci95_strat,lat_mean_ci95_pooled,lat_p95_ms,lat_p95_ci95_strat,lat_p95_ci95_pooled
+ML-DSA-44,63,31,1000,50,5,10+10+10+10+10,2000,20261201,536.139,531.5-541.5,621.101,568.3-693.4,566.8-685.2,1076.128,832.6-1350.4,567.2-1350.4
+ML-DSA-44,127,63,1000,70,7,10+10+10+10+10+10+10,2000,20261201,1075.403,1068.9-1102.3,1321.946,1214.1-1450.9,1206.7-1463.4,2116.480,2080.8-3121.7,2080.8-3121.7

@@ -1,0 +1,41 @@
+param,n,cores,profile,release,analytic_bw_ceiling,analytic_cpu_ceiling,inrun_bw_ceiling,inrun_cpu_ceiling,saturation_rate,saturation_min,overloaded_points,stable_offered_rate,cpu_util_overload,nic_util_overload,binding,limited_by,saturated_point
+44,3,1,balanced,all,3.968,3.122,3.958,2.595,2.2416,2.2091,2,1.729,0.875,0.56,cpu,supply,p44_n3_c1_balanced_all_r2.584
+44,3,1,balanced,leader,3.968,3.122,3.962,2.664,2.2416,1.8842,2,1.729,0.843,0.526,cpu,online,p44_n3_c1_balanced_leader_r2.584
+44,3,1,economy,all,5.418,4.263,5.404,3.106,2.8832,2.7945,2,2.302,0.912,0.527,cpu,supply,p44_n3_c1_economy_all_r3.528
+44,3,1,economy,leader,5.418,4.263,5.409,3.629,3.0606,3.0163,2,2.302,0.873,0.562,cpu,supply,p44_n3_c1_economy_leader_r4.263
+44,3,2,balanced,all,3.968,6.244,3.958,4.791,3.5735,3.5735,1,2.708,0.817,0.925,cpu+nic,online,p44_n3_c2_balanced_all_r4.890
+44,3,2,balanced,leader,3.968,6.244,3.962,4.756,3.6385,3.6385,1,2.656,0.802,0.928,cpu+nic,online,p44_n3_c2_balanced_leader_r4.890
+44,3,2,economy,all,5.418,8.525,5.404,6.985,4.8349,4.7462,2,3.417,0.7,0.893,nic,online,p44_n3_c2_economy_all_r6.677
+44,3,2,economy,leader,5.418,8.525,5.409,8.14,4.7018,4.5244,2,3.427,0.609,0.865,nic,online,p44_n3_c2_economy_leader_r6.677
+44,3,4,balanced,all,3.968,12.487,3.958,13.02,3.9634,3.9634,1,2.656,0.289,0.998,nic,online,p44_n3_c4_balanced_all_r4.890
+44,3,4,balanced,leader,3.968,12.487,3.962,12.299,3.8984,3.8984,1,2.667,0.309,0.992,nic,online,p44_n3_c4_balanced_leader_r4.890
+44,3,4,economy,all,5.418,17.05,5.403,18.249,5.0567,5.0567,1,3.417,0.277,0.95,nic,online,p44_n3_c4_economy_all_r6.677
+44,3,4,economy,leader,5.418,17.05,5.409,20.473,4.9236,4.8792,2,3.417,0.246,0.907,nic,online,p44_n3_c4_economy_leader_r6.677
+44,31,1,balanced,all,2.127,1.104,2.082,1.029,0.8771,0.6822,3,0.667,0.893,0.403,cpu,supply,p44_n31_c1_balanced_all_r1.334
+44,31,1,balanced,leader,2.127,1.104,2.116,0.911,0.8122,0.6822,3,0.521,0.926,0.375,cpu,supply,p44_n31_c1_balanced_leader_r1.334
+44,31,1,economy,all,2.904,1.508,2.842,1.239,1.1089,1.0646,3,0.698,0.931,0.38,cpu,supply,p44_n31_c1_economy_all_r1.822
+44,31,1,economy,leader,2.904,1.508,2.889,1.38,1.242,1.0646,3,0.99,0.924,0.387,cpu,supply,p44_n31_c1_economy_leader_r1.822
+65,3,1,balanced,all,2.356,1.775,2.35,1.378,1.2372,1.0212,2,1.156,0.907,0.486,cpu,supply,p65_n3_c1_balanced_all_r1.469
+65,3,1,balanced,leader,2.356,1.775,2.352,1.51,1.2765,1.0015,2,1.156,0.904,0.491,cpu,supply,p65_n3_c1_balanced_leader_r1.469
+65,3,1,economy,all,3.1,2.336,3.093,1.942,1.7575,1.3181,3,1.156,0.885,0.504,cpu,supply,p65_n3_c1_economy_all_r1.933
+65,3,1,economy,leader,3.1,2.336,3.096,2.024,1.8092,1.3698,2,1.156,0.897,0.514,cpu,supply,p65_n3_c1_economy_leader_r1.933
+65,3,2,balanced,all,2.356,3.55,2.351,2.866,2.0816,1.9442,2,1.833,0.822,0.871,cpu+nic,supply,p65_n3_c2_balanced_all_r2.403
+65,3,2,balanced,leader,2.356,3.55,2.352,2.838,2.062,1.9638,2,1.833,0.803,0.865,cpu+nic,online,p65_n3_c2_balanced_leader_r2.403
+65,3,2,economy,all,3.1,4.673,3.093,4.069,2.7913,2.507,2,2.531,0.761,0.867,nic,online,p65_n3_c2_economy_all_r3.162
+65,3,2,economy,leader,3.1,4.673,3.096,4.583,2.6879,2.662,2,1.74,0.729,0.867,nic,online,p65_n3_c2_economy_leader_r3.162
+65,3,4,balanced,all,2.356,7.101,2.35,6.64,2.3369,2.3369,1,1.833,0.36,0.993,nic,supply,p65_n3_c4_balanced_all_r2.903
+65,3,4,balanced,leader,2.356,7.101,2.352,7.082,2.3173,2.278,2,1.833,0.338,0.985,nic,online,p65_n3_c4_balanced_leader_r2.403
+65,3,4,economy,all,3.1,9.345,3.093,9.912,2.8946,2.8946,2,2.125,0.327,0.952,nic,online,p65_n3_c4_economy_all_r3.162
+65,3,4,economy,leader,3.1,9.345,3.096,8.799,2.8688,2.7396,2,1.75,0.288,0.903,nic,online,p65_n3_c4_economy_leader_r3.821
+65,31,1,balanced,all,1.259,0.641,1.237,0.532,0.4909,0.4713,3,0.323,0.922,0.39,cpu,supply,p65_n31_c1_balanced_all_r0.507
+65,31,1,balanced,leader,1.259,0.641,1.254,0.498,0.4713,0.432,3,0.323,0.928,0.356,cpu,supply,p65_n31_c1_balanced_leader_r0.774
+65,31,1,economy,all,1.657,0.843,1.624,0.683,0.6203,0.6203,3,0.448,0.922,0.379,cpu,supply,p65_n31_c1_economy_all_r0.667
+65,31,1,economy,leader,1.657,0.843,1.65,0.644,0.5944,0.5686,3,0.438,0.922,0.356,cpu,online,p65_n31_c1_economy_leader_r0.667
+65,31,2,balanced,all,1.259,1.281,1.237,1.085,0.8641,0.8444,2,0.792,0.772,0.669,pipeline depth,supply,p65_n31_c2_balanced_all_r1.548
+65,31,2,balanced,leader,1.259,1.281,1.254,1.129,0.8641,0.7659,3,0.344,0.752,0.663,pipeline depth,supply,p65_n31_c2_balanced_leader_r1.014
+65,31,2,economy,all,1.657,1.686,1.628,1.423,1.1113,0.9821,4,0.469,0.76,0.667,pipeline depth,supply,p65_n31_c2_economy_all_r2.037
+65,31,2,economy,leader,1.657,1.686,1.65,1.408,1.1113,0.9821,4,0.969,0.77,0.663,pipeline depth,supply,p65_n31_c2_economy_leader_r2.037
+65,31,4,balanced,all,1.259,2.562,1.238,1.794,1.0605,0.8248,4,0.771,0.473,0.762,pipeline depth,supply,p65_n31_c4_balanced_all_r1.552
+65,31,4,balanced,leader,1.259,2.562,1.254,2.004,1.0015,0.6677,4,0.51,0.447,0.738,pipeline depth,supply,p65_n31_c4_balanced_leader_r1.017
+65,31,4,economy,all,1.657,3.372,1.63,2.363,1.3439,1.3181,2,1.052,0.535,0.798,pipeline depth,supply,p65_n31_c4_economy_all_r2.043
+65,31,4,economy,leader,1.657,3.372,1.65,2.396,1.3181,1.2923,2,0.896,0.514,0.802,nic,supply,p65_n31_c4_economy_leader_r2.043
